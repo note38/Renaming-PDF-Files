@@ -1,0 +1,506 @@
+{
+  "name": "DICT RENAME PDF",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bf7c8300-3aa9-45a6-863d-56e4285a86c2",
+      "name": "Start Batch Processing",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1600,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "=.pdf",
+        "returnAll": true,
+        "filter": {},
+        "options": {}
+      },
+      "id": "f4fe392b-d1c9-4fba-92b3-1c23083105a5",
+      "name": "List All PDFs in Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -1376,
+        220
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "OMVmcUInk9C6XEwR",
+          "name": "Google Drive account 2"
+        }
+      },
+      "notes": "Gets ALL PDF files from the SIGNED folder"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.name }}",
+              "operation": "regex",
+              "value2": "^\\d+_signed\\.pdf$"
+            },
+            {
+              "value1": "={{ $json.name }}",
+              "operation": "regex",
+              "value2": "^Certificate \\(\\d+\\)\\.pdf$"
+            }
+          ]
+        },
+        "combineConditions": "OR"
+      },
+      "id": "5da47396-7229-419c-8d35-cf83155c3ab9",
+      "name": "Filter Only PDFs",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [
+        -1152,
+        220
+      ],
+      "notes": "Safety check: only process PDF files"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "cd21235a-e20a-4cbf-a837-19a7618d688f",
+      "name": "Loop Over Each PDF",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -928,
+        220
+      ],
+      "notes": "CRITICAL: This creates the loop. Batch size 1 = process one at a time"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "fileName": "={{ $json.name }}"
+        }
+      },
+      "id": "faab7f51-11e2-4b2d-bd5c-a54f98261eb4",
+      "name": "Download Current PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -704,
+        96
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "OMVmcUInk9C6XEwR",
+          "name": "Google Drive account 2"
+        }
+      },
+      "notes": "Downloads the PDF binary data"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "a567d404-4fec-41dd-a567-c81bc662d7cd",
+      "name": "Extract Text from PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        96
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Converts PDF to text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.output }}",
+              "operation": "isNotEmpty"
+            },
+            {
+              "value1": "={{ $json.output }}",
+              "operation": "notContains",
+              "value2": "UNABLE_TO_EXTRACT"
+            }
+          ]
+        }
+      },
+      "id": "160004e8-7c90-42e3-848d-cd54aaf7084c",
+      "name": "Check if Name Extracted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        96,
+        96
+      ],
+      "notes": "Only proceed if we got a valid name"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "new-filename",
+              "name": "newFileName",
+              "value": "={{ $json.output }}.pdf",
+              "type": "string"
+            },
+            {
+              "id": "original-id",
+              "name": "originalFileId",
+              "value": "={{ $('Download Current PDF').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "original-name",
+              "name": "originalFileName",
+              "value": "={{ $('Download Current PDF').item.json.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2717f3b2-cdaf-4611-bec3-a50e5e5cbfa1",
+      "name": "Prepare New Filename",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        320,
+        0
+      ],
+      "notes": "Prepares the data for renaming"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.originalFileId }}",
+          "mode": "id"
+        },
+        "newUpdatedFileName": "={{ $json.newFileName }}",
+        "options": {}
+      },
+      "id": "13b4bf04-ebf2-4103-98b9-8885f4cc999d",
+      "name": "Rename File in Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        544,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "OMVmcUInk9C6XEwR",
+          "name": "Google Drive account 2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Actually renames the PDF in Google Drive"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "log-message",
+              "name": "logMessage",
+              "value": "Renamed: {{ $json.originalFileName }} → {{ $json.newFileName }}",
+              "type": "string"
+            },
+            {
+              "id": "status",
+              "name": "status",
+              "value": "Success",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "01694d39-a7e9-4bbd-9955-5c627a1b6839",
+      "name": "Log Success",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        768,
+        0
+      ],
+      "notes": "Logs successful rename"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "error-log",
+              "name": "errorMessage",
+              "value": "Could not extract name from: {{ $('Download Current PDF').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "status",
+              "name": "status",
+              "value": "Failed - No Name Found",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ae781c9-d7dd-47da-a46a-319ea0ebf6e9",
+      "name": "Log Failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        768,
+        192
+      ],
+      "notes": "Logs when name extraction fails"
+    },
+    {
+      "parameters": {},
+      "id": "6d4ad713-425a-421e-9654-f4877deb8a4b",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        992,
+        192
+      ],
+      "notes": "Combines success and failure paths"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -184,
+        320
+      ],
+      "id": "466b398f-9e83-41b0-8ee1-6279b809c637",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "XGwL6mPwh5NinfaX",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Extract Text from PDF').item.json.text }}",
+        "options": {
+          "systemMessage": "=You are an OCR specialist. Look at this certificate image.\n\nFind the text located between 'This certificate is presented to' and 'for successfully participating'.\n\nThe name is written in the largest, boldest font in the center of the page.\n\nExtract the full name exactly as written (e.g., EMMANUEL JOHN M. DIÑO).\n\nReturn ONLY the name formatted as: FirstName_MiddleName_Surname (use underscores for spaces).\n\nEmail example: Emmanuel_John_M_Dino\n\n",
+          "batching": {
+            "batchSize": 1
+          }
+        }
+      },
+      "id": "d84772ab-688a-4f9c-9cbf-ac52fe79d669",
+      "name": "Extract Name with AI1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -256,
+        96
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start Batch Processing": {
+      "main": [
+        [
+          {
+            "node": "List All PDFs in Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List All PDFs in Folder": {
+      "main": [
+        [
+          {
+            "node": "Filter Only PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Only PDFs": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Each PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Each PDF": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Download Current PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Current PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Text from PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text from PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Name with AI1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Name Extracted": {
+      "main": [
+        [
+          {
+            "node": "Prepare New Filename",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare New Filename": {
+      "main": [
+        [
+          {
+            "node": "Rename File in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename File in Drive": {
+      "main": [
+        [
+          {
+            "node": "Log Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Success": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Failure": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Each PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Name with AI1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Name with AI1": {
+      "main": [
+        [
+          {
+            "node": "Check if Name Extracted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "b813f7a1-4821-4c7c-b38a-b6cf497c2a11",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ea7a980dc47ddb693ce2c4cc6b60e3c2ad50d7befa2fb25c069bfb4a4200f2de"
+  },
+  "id": "uI6NLSwhRMaHrn2j2gd03",
+  "tags": []
+}
